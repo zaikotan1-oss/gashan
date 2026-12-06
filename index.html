@@ -218,6 +218,12 @@
 <script src="games/candyswirl.js?v=7000"></script>
 <!-- AGENT: ここに新しい <script src="games/xxx.js?v=7000"></script> を追加（Engine.start()の前） -->
 <script>Engine.start();</script>
+<!-- ?play=<id> で そのゲームをすぐ始める（スマホにワンタップで渡す入口。もどるでメニューへ） -->
+<script>
+(function(){ var m=/[?&]play=([a-z0-9_]+)/.exec(location.search); if(!m) return; var t=0;
+  (function go(){ var d=null; if(window.Engine&&Engine.meta) for(var i=0;i<Engine.meta.length;i++) if(Engine.meta[i].id===m[1]) d=Engine.meta[i];
+    if(d&&Engine.builds[d.id]) Engine.launch(d); else if(t++<40) setTimeout(go,60); })(); })();
+</script>
 <!-- しまめぐりマップ: Engine.meta の各ゲームを島として航路上に並べ、タップで Engine.launch -->
 <script>
 (function(){
