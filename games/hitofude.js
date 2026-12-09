@@ -104,7 +104,7 @@ function buildHitofude(api){
   let nodePop=[], edgeGrow=[], appearT=0;
   let selOpen=false, selPage=0, selT=0;
   let sc=1, ox=0, oy=0, sp=60, hitR=26, nodeR=10, lineW=8;
-  let t=0, pressK=-1, pressT=0, starRang=[0,0,0];
+  let t=0, pressK=-1, pressT=0, starRang=[0,0,0], wipeT=0;
   let btns=[];                    // 押せる所（毎フレーム並べ直す）
   // 案内役の「ぽっち」: ふでさきの となりに ついてくる。いきどまりで こまり顔、クリアで ぴょんぴょん
   const pet={x:-1,y:-1,tx:0,ty:0,hop:0,node:-2,blink:2,look:[0,0],side:[1,-1]};
@@ -137,7 +137,7 @@ function buildHitofude(api){
   }
   function compact(){ return api.H<520; }   // スマホ横: 上の見出しを帯の高さに上げて、盤を広く
   function layout(){
-    const top=compact()?84:132, bot=api.H-(compact()?70:100), left=22, right=api.W-22;
+    const top=compact()?84:132, bot=api.H-(compact()?70:128), left=22, right=api.W-22;
     let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
     for(const [x,y] of lv.P){ minx=Math.min(minx,x); miny=Math.min(miny,y); maxx=Math.max(maxx,x); maxy=Math.max(maxy,y); }
     const w=Math.max(1,maxx-minx), h=Math.max(1,maxy-miny);
@@ -278,7 +278,7 @@ function buildHitofude(api){
     if(type==="down"){
       if(selOpen){ selInput(x,y); return; }
       const b=hitBtn(x,y); if(b){ pressK=b.k==null?-1:b.k; pressT=0.14; b.fn(); return; }
-      if(state==="clear"){ if(clearT>0.9) load(li+1); return; }
+      if(state==="clear"){ if(clearT>0.9){ load(li+1); wipeT=1; } return; }
       const ni=nearestNode(x,y,hitR); fx=x; fy=y;
       if(ni<0) return;
       const v=endNode();
@@ -554,6 +554,7 @@ function buildHitofude(api){
       if(m>bs){ bs=m; best=[Math.cos(a)*d,Math.sin(a)*d]; } }
     return best;
   }
+  let hdrRight=0, hdrY=0;
   function updPet(dt){
     const v=endNode();
     if(v!==pet.node){ pet.node=v; pet.hop=1;
@@ -562,7 +563,7 @@ function buildHitofude(api){
     if(state==="clear"&&clearT>0.7){ const big=clamp(Math.min(api.W*0.1,api.H*0.13),40,76), sr=clamp(Math.min(api.W*0.035,api.H*0.05),17,32);
       pet.tx=api.W/2+sr*6.4; pet.ty=api.H*(compact()?0.56:0.5)+big*0.95; }
     else if(v>=0){ const [x,y]=NP(v); pet.tx=x+pet.side[0]; pet.ty=y+pet.side[1]; }
-    else { pet.tx=api.W/2-(compact()?150:190); pet.ty=(compact()?66:102)+Math.sin(t*3)*3; }
+    else { const R=clamp(sp*0.23,14,27); pet.tx=(hdrRight||api.W/2+200)+R+16; pet.ty=(hdrY||78)+R*0.35+Math.sin(t*3)*3; } // 見出しの帯の 右よこに すわる
     if(pet.x<0){ pet.x=pet.tx; pet.y=pet.ty; }
     const k=1-Math.pow(0.78,dt); pet.x+=(pet.tx-pet.x)*k; pet.y+=(pet.ty-pet.y)*k;
     if(pet.hop>0) pet.hop=Math.max(0,pet.hop-0.016*dt*3.5);
@@ -621,6 +622,7 @@ function buildHitofude(api){
   function drawHeader(){
     const cx=api.W/2, cmp=compact(), y=cmp?28:78;
     const bw=Math.min(api.W-150, cmp?290:400), bh=cmp?46:62, bx=cx-bw/2, by=y-bh/2;
+    hdrRight=bx+bw; hdrY=y;
     panel(bx,by,bw,bh,bh/2,W.ui);
     txt("もんだい "+(li+1),cx,by+(cmp?bh*0.34:bh*0.33),cmp?19:25,"#ffffff",{out:"rgba(0,0,0,.35)",ow:0.2,max:bw-110});
     const s=starsOf(li), sr=cmp?6:8.5; for(let k=0;k<7;k++) starIcon(cx-(6*sr*2.3)/2+k*sr*2.3, by+bh*(cmp?0.76:0.75), sr, k<s);
@@ -668,11 +670,21 @@ function buildHitofude(api){
       btns.push({x,y,w:bw,h:bh+6,k,fn:fns[k]}); x+=bw+gap;
     });
   }
+  // 吹き出しが 点に かぶらない 高さを えらぶ（下 → 上の「のこり」の所）
+  function msgHits(w,y){ const pad=nodeR+4; let n=0;
+    for(let i=0;i<lv.P.length;i++){ const [x,yy]=NP(i); if(Math.abs(x-api.W/2)<w/2+pad&&Math.abs(yy-y)<20+pad) n+=3; }
+    for(const [a,b] of lv.E){ const [ax,ay]=NP(a), [bx,by]=NP(b);
+      for(let k=0;k<=4;k++){ const qx=api.W/2-w/2+w*k/4; if(segDist(qx,y,ax,ay,bx,by)<20+lineW*0.5) { n++; break; } } }
+    return n; }
+  function msgY(w){ if(compact()) return 66;
+    const c=[api.H-100, hdrY+31+20]; let best=c[0], bn=1e9;
+    for(const y of c){ const n=msgHits(w,y); if(n<bn){ bn=n; best=y; } if(n===0) break; }
+    return best; }
   function drawMsg(dt){
     if(msgT<=0) return; msgT-=0.016*dt; msgAge+=0.016*dt;
     const a=clamp(msgT*2,0,1), pop=msgAge<0.18?0.85+0.15*ease(msgAge/0.18)+0.06*Math.sin(msgAge/0.18*Math.PI):1;
     g.font="900 19px "+FONT;
-    const w=Math.min(api.W-30,g.measureText(msg).width+44), y=compact()?66:api.H-112;
+    const w=Math.min(api.W-30,g.measureText(msg).width+44), y=msgY(w);
     g.save(); g.globalAlpha=a; g.translate(api.W/2,y); g.scale(pop,pop);
     g.fillStyle="rgba(0,0,0,.22)"; rr(-w/2,-19+4,w,40,20); g.fill();
     g.fillStyle="#ffffff"; rr(-w/2,-20,w,40,20); g.fill(); g.lineWidth=3; g.strokeStyle=W.ui; g.stroke();
@@ -802,7 +814,7 @@ function buildHitofude(api){
       drawFx(dt);
       drawClear();
       g.globalAlpha=clamp(1-(clearT-0.7)/0.3,0.25,1); drawHeader(); g.globalAlpha=1;
-      if(clearT>2.6) load(li+1);
+      if(clearT>2.6){ load(li+1); wipeT=1; }
       return;
     }
     drawBoard(dt);
@@ -813,6 +825,9 @@ function buildHitofude(api){
     drawMsg(dt);
     drawWorldCard(dt);
     if(selOpen){ btns=[]; drawSel(dt); }
+    if(wipeT>0){ // つぎの問題へ: まるく ひらく
+      wipeT=Math.max(0,wipeT-0.016*dt/0.42); const R=Math.hypot(api.W,api.H)*0.6*ease(1-wipeT);
+      g.fillStyle=W.ui; g.beginPath(); g.rect(-30,-30,api.W+60,api.H+60); g.moveTo(api.W/2+R,api.H/2); g.arc(api.W/2,api.H/2,Math.max(0,R),0,TAU,true); g.fill("evenodd"); }
   }
 
   initAmb(); worldCardT=2.2;
