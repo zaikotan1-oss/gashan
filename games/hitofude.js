@@ -145,7 +145,7 @@ function buildHitofude(api){
     sc=Math.min(aw/w, ah/h, 16);     // 点のあいだ(10)が 160px を超えない
     sp=sc*10;
     ox=(left+right)/2-(minx+w/2)*sc; oy=(top+bot)/2-(miny+h/2)*sc;
-    hitR=clamp(sp*0.42,18,52); nodeR=clamp(sp*0.17,7,17); lineW=clamp(sp*0.12,5,13);
+    hitR=clamp(sp*0.42,18,52); nodeR=clamp(sp*0.17,8.5,17); lineW=clamp(sp*0.12,5,13);
     edgeCache=lv.E.map((_,ei)=>buildEdgePts(ei));
   }
   function NP(i){ const p=lv.P[i]; return [ox+p[0]*sc, oy+p[1]*sc]; }
@@ -412,10 +412,11 @@ function buildHitofude(api){
     const ei=order[k], pts=edgeCache[ei], from=path[k];
     return lv.E[ei][0]===from?pts:pts.slice().reverse();
   }
-  function dotsOf(pts,step,alpha){ // 点線（ぬりえの なぞり線のように）
+  function dotsOf(pts,step){ dotsOfR(pts,step,1); }
+  function dotsOfR(pts,step,mul){ // 点線（ぬりえの なぞり線のように）
     let acc=step*0.5;
     for(let i=1;i<pts.length;i++){ const [x1,y1]=pts[i-1],[x2,y2]=pts[i]; const L=Math.hypot(x2-x1,y2-y1);
-      let d=acc; while(d<L){ const u=d/L; circ(x1+(x2-x1)*u, y1+(y2-y1)*u, lineW*0.36); d+=step; } acc=d-L; }
+      let d=acc; while(d<L){ const u=d/L; circ(x1+(x2-x1)*u, y1+(y2-y1)*u, lineW*0.36*mul); d+=step; } acc=d-L; }
   }
   function drawBoard(dt){
     const tot=lv.E.length, app=clamp(appearT/0.45,0,1);
@@ -424,11 +425,19 @@ function buildHitofude(api){
     const jig=shakeEdgesT>0?Math.sin(t*90)*3*shakeEdgesT:0;
     g.save(); g.translate(jig,0); g.globalAlpha=app;
     // 下じき（うすい帯）で 線の道すじを 見えやすく
-    g.strokeStyle=W.dark?"rgba(255,255,255,.10)":"rgba(40,70,140,.10)"; g.lineWidth=lineW*1.5;
+    g.strokeStyle=W.dark?"rgba(0,0,10,.24)":"rgba(40,70,140,.12)"; g.lineWidth=lineW*1.7;
     for(let ei=0;ei<tot;ei++) if(!used[ei]) strokeEdge(ei);
-    const step=Math.max(lineW*1.35,9);
-    g.fillStyle=W.dotS; g.beginPath(); for(let ei=0;ei<tot;ei++) if(!used[ei]){ g.save(); g.translate(0,1.5); dotsOf(edgeCache[ei],step); g.restore(); } g.fill();
-    g.fillStyle=stuckT>0?"rgba(255,140,140,.95)":W.dot; g.beginPath(); for(let ei=0;ei<tot;ei++) if(!used[ei]) dotsOf(edgeCache[ei],step); g.fill();
+    const step=Math.max(lineW*1.35,9), cur=state==="play"?endNode():-1;
+    const nextE=ei=>cur>=0&&(lv.E[ei][0]===cur||lv.E[ei][1]===cur);
+    const far=cur>=0&&order.length?0.5:1;   // かきはじめたら、つづけて ひける線 だけ こく
+    g.globalAlpha=app*far;
+    g.fillStyle=W.dotS; g.beginPath(); for(let ei=0;ei<tot;ei++) if(!used[ei]&&!(far<1&&nextE(ei))){ g.save(); g.translate(0,1.5); dotsOf(edgeCache[ei],step); g.restore(); } g.fill();
+    g.fillStyle=stuckT>0?"rgba(255,140,140,.95)":W.dot; g.beginPath(); for(let ei=0;ei<tot;ei++) if(!used[ei]&&!(far<1&&nextE(ei))) dotsOf(edgeCache[ei],step); g.fill();
+    if(far<1){ g.globalAlpha=app; const pl=1+0.18*Math.sin(t*6);
+      g.strokeStyle=W.dark?"rgba(255,255,255,.18)":"rgba(255,255,255,.55)"; g.lineWidth=lineW*1.9; for(let ei=0;ei<tot;ei++) if(!used[ei]&&nextE(ei)) strokeEdge(ei);
+      g.fillStyle=W.dotS; g.beginPath(); for(let ei=0;ei<tot;ei++) if(!used[ei]&&nextE(ei)){ g.save(); g.translate(0,1.5); dotsOfR(edgeCache[ei],step,pl*1.25); g.restore(); } g.fill();
+      g.fillStyle=W.dark?"#ffffff":shadeHex(W.ui,-40); g.beginPath(); for(let ei=0;ei<tot;ei++) if(!used[ei]&&nextE(ei)) dotsOfR(edgeCache[ei],step,pl*1.25); g.fill(); }
+    g.globalAlpha=app;
     // ヒントの線
     if(hintEdge>=0&&hintT>0&&!used[hintEdge]){ const bl=0.5+0.5*Math.sin(t*10);
       g.strokeStyle="rgba(255,215,60,"+(0.45+0.5*bl)+")"; g.lineWidth=lineW*1.7; strokeEdge(hintEdge);
@@ -444,6 +453,12 @@ function buildHitofude(api){
     segs.forEach(([p,f],k)=>{ g.strokeStyle=inkCol(k,tot); g.lineWidth=lineW; strokePts(p,f); });
     g.strokeStyle="rgba(255,255,255,.6)"; g.lineWidth=Math.max(1.5,lineW*0.28);
     for(const [p,f] of segs){ g.save(); g.translate(-lineW*0.12,-lineW*0.12); strokePts(p,f); g.restore(); }
+    // かいた線の上を 光の つぶが ながれる（かいた順に）
+    if(segs.length){ const per=0.22, total=segs.length*per, ph=(t%(total+0.6));
+      for(let k=0;k<segs.length;k++){ const u=(ph-k*per)/per; if(u<0||u>1) continue; const [p]=segs[k];
+        const n=p.length-1, f=u*n, m=Math.min(n-1,Math.floor(f)), r=f-m, x=p[m][0]+(p[m+1][0]-p[m][0])*r, y=p[m][1]+(p[m+1][1]-p[m][1])*r;
+        const rg=g.createRadialGradient(x,y,0,x,y,lineW*1.6); rg.addColorStop(0,"rgba(255,255,255,.95)"); rg.addColorStop(1,"rgba(255,255,255,0)");
+        g.fillStyle=rg; g.beginPath(); circ(x,y,lineW*1.6); g.fill(); } }
     // ひっぱっている線
     const v=endNode();
     if(dragging&&v>=0&&state==="play"){ const [x,y]=NP(v);
@@ -530,7 +545,7 @@ function buildHitofude(api){
 
   // ---- ぽっち（案内役） ----
   function petSide(v){ // まわりの 点と 線から いちばん はなれた 向きに すわる
-    const [x,y]=NP(v), d=Math.max(nodeR*2.6,26); let best=null, bs=-1;
+    const [x,y]=NP(v), d=nodeR*1.3+clamp(sp*0.23,14,27)*1.35+4; let best=null, bs=-1;
     for(let k=0;k<8;k++){ const a=-Math.PI/2+k*Math.PI/4, px=x+Math.cos(a)*d, py=y+Math.sin(a)*d;
       let m=1e9; for(let i=0;i<lv.P.length;i++){ const [qx,qy]=NP(i); m=Math.min(m,Math.hypot(qx-px,qy-py)); }
       for(const pts of edgeCache){ const [x1,y1]=pts[0],[x2,y2]=pts[pts.length-1]; m=Math.min(m,segDist(px,py,x1,y1,x2,y2)*1.4); }
@@ -545,9 +560,9 @@ function buildHitofude(api){
       if(v>=0){ pet.side=petSide(v); }
     }
     if(state==="clear"&&clearT>0.7){ const big=clamp(Math.min(api.W*0.1,api.H*0.13),40,76), sr=clamp(Math.min(api.W*0.035,api.H*0.05),17,32);
-      pet.tx=api.W/2+sr*5.6; pet.ty=api.H*(compact()?0.56:0.5)+big*0.95; }
+      pet.tx=api.W/2+sr*6.4; pet.ty=api.H*(compact()?0.56:0.5)+big*0.95; }
     else if(v>=0){ const [x,y]=NP(v); pet.tx=x+pet.side[0]; pet.ty=y+pet.side[1]; }
-    else { pet.tx=Math.max(46,ox-30+(lv.P.reduce((m,p)=>Math.min(m,p[0]),1e9))*sc-40); pet.ty=api.H-(compact()?100:150); }
+    else { pet.tx=api.W/2-(compact()?150:190); pet.ty=(compact()?66:102)+Math.sin(t*3)*3; }
     if(pet.x<0){ pet.x=pet.tx; pet.y=pet.ty; }
     const k=1-Math.pow(0.78,dt); pet.x+=(pet.tx-pet.x)*k; pet.y+=(pet.ty-pet.y)*k;
     if(pet.hop>0) pet.hop=Math.max(0,pet.hop-0.016*dt*3.5);
@@ -561,7 +576,7 @@ function buildHitofude(api){
     if(mood==="joy"){ const j=Math.abs(Math.sin(clearT*9)); y-=j*R*1.1; sq=1+0.1*(1-j); }
     const x=pet.x+(mood==="sad"?Math.sin(t*40)*1.5:0);
     g.fillStyle="rgba(0,0,0,.25)"; g.beginPath(); g.ellipse(pet.x,pet.y+R*0.95,R*0.8,R*0.25,0,0,TAU); g.fill();
-    g.save(); g.translate(x,y); g.scale(1/sq,sq);
+    g.save(); g.translate(x,y); g.scale(1/sq,sq); if(mood==="joy"){ const z=1+0.6*clamp((clearT-0.7)/0.3,0,1); g.scale(z,z); }
     // あたまの ほし
     g.strokeStyle=shadeHex(W.ui,-70); g.lineWidth=2.5; g.beginPath(); g.moveTo(0,-R*0.9); g.quadraticCurveTo(R*0.15,-R*1.25,R*0.05,-R*1.45); g.stroke();
     g.beginPath(); star5(R*0.05,-R*1.5,R*0.32,0.5); g.lineJoin="round"; g.lineWidth=2.5; g.stroke(); g.fillStyle="#ffd23f"; g.fill();
@@ -607,8 +622,8 @@ function buildHitofude(api){
     const cx=api.W/2, cmp=compact(), y=cmp?28:78;
     const bw=Math.min(api.W-150, cmp?290:400), bh=cmp?46:62, bx=cx-bw/2, by=y-bh/2;
     panel(bx,by,bw,bh,bh/2,W.ui);
-    txt("もんだい "+(li+1),cx,by+(cmp?bh*0.36:bh*0.36),cmp?19:25,"#ffffff",{out:"rgba(0,0,0,.35)",ow:0.2,max:bw-110});
-    const s=starsOf(li), sr=cmp?5.5:7; for(let k=0;k<7;k++) starIcon(cx-(6*sr*2.3)/2+k*sr*2.3, by+bh*(cmp?0.76:0.74), sr, k<s);
+    txt("もんだい "+(li+1),cx,by+(cmp?bh*0.34:bh*0.33),cmp?19:25,"#ffffff",{out:"rgba(0,0,0,.35)",ow:0.2,max:bw-110});
+    const s=starsOf(li), sr=cmp?6:8.5; for(let k=0;k<7;k++) starIcon(cx-(6*sr*2.3)/2+k*sr*2.3, by+bh*(cmp?0.76:0.75), sr, k<s);
     if(solved[li]){ const mx=bx+bw-bh*1.45, my=by+bh*0.5; g.save(); g.translate(mx,my); g.rotate(-0.2);
       g.fillStyle=solved[li]===2?"#ffd23f":"#7be36b"; g.beginPath(); circ(0,0,bh*0.3); g.fill(); g.lineWidth=2.5; g.strokeStyle="#fff"; g.stroke();
       g.strokeStyle=solved[li]===2?"#7a4a00":"#1f5a14"; g.lineWidth=3.5; g.lineCap="round"; g.beginPath(); g.moveTo(-bh*0.13,0); g.lineTo(-bh*0.03,bh*0.1); g.lineTo(bh*0.15,-bh*0.1); g.stroke(); g.restore(); }
@@ -659,9 +674,10 @@ function buildHitofude(api){
     g.font="900 19px "+FONT;
     const w=Math.min(api.W-30,g.measureText(msg).width+44), y=compact()?66:api.H-112;
     g.save(); g.globalAlpha=a; g.translate(api.W/2,y); g.scale(pop,pop);
-    g.fillStyle="rgba(0,0,0,.25)"; rr(-w/2,-19+4,w,40,20); g.fill();
-    g.fillStyle="rgba(20,24,60,.88)"; rr(-w/2,-20,w,40,20); g.fill(); g.lineWidth=2; g.strokeStyle="rgba(255,255,255,.5)"; g.stroke();
-    txt(msg,0,1,19,msgCol,{shadow:false,max:api.W-50});
+    g.fillStyle="rgba(0,0,0,.22)"; rr(-w/2,-19+4,w,40,20); g.fill();
+    g.fillStyle="#ffffff"; rr(-w/2,-20,w,40,20); g.fill(); g.lineWidth=3; g.strokeStyle=W.ui; g.stroke();
+    const mc=msgCol==="#ffb0b0"?"#d23a4a":msgCol==="#ffe27a"?"#b06a00":msgCol==="#bfe3ff"?"#2a6ab0":shadeHex(W.ui,-70);
+    txt(msg,0,1,19,mc,{shadow:false,max:api.W-50});
     g.restore();
   }
   // ---- せかいの名前の 札（せかいが かわった時） ----
@@ -678,7 +694,7 @@ function buildHitofude(api){
   function drawSel(dt){
     selT+=0.016*dt;
     const G=selGeom(), cmp=compact();
-    const sg=g.createLinearGradient(0,0,0,api.H); sg.addColorStop(0,"rgba(10,12,40,.95)"); sg.addColorStop(1,shadeHex(W.ui,-90).replace("rgb","rgba").replace(")",",.95)"));
+    const sg=g.createLinearGradient(0,0,0,api.H); sg.addColorStop(0,"rgba(10,12,40,.95)"); sg.addColorStop(1,"rgba(34,22,78,.96)");
     g.fillStyle=sg; g.fillRect(-30,-30,api.W+60,api.H+60);
     txt("もんだいを えらぼう",api.W/2,cmp?30:48,cmp?20:26,["#ffffff","#fff0b0"],{out:"rgba(0,0,0,.35)",ow:0.2});
     const tw=Math.min(150,(api.W-40)/G.pages), tx0=(api.W-tw*G.pages)/2;
@@ -785,7 +801,7 @@ function buildHitofude(api){
       updPet(dt); drawPet();
       drawFx(dt);
       drawClear();
-      drawHeader();
+      g.globalAlpha=clamp(1-(clearT-0.7)/0.3,0.25,1); drawHeader(); g.globalAlpha=1;
       if(clearT>2.6) load(li+1);
       return;
     }
