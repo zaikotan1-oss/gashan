@@ -17,13 +17,13 @@ function buildHitofude(api){
   //  ink: かいた線の色（h0→h1 へ 書いた順に うつる）/ out: 線のふち / dot: まだの線の点線 / ui: 見出しやボタンの色
   const WORLDS=[
     {id:"sora", snd:{type:"triangle",base:392,dur:0.09,vol:0.09,bell:1},  name:"そらの せかい",   bg:"w_sora.jpg",  sky:["#7cc8ff","#bfe6ff","#fff3d6"], dark:false,
-     ink:{h0:0,h1:290,s:92,l:58}, out:"#ffffff", dot:"rgba(35,70,140,.62)", dotS:"rgba(255,255,255,.85)", ui:"#3d8fe0", node:"marble", amb:"cloud"},
+     ink:{h0:0,h1:290,s:92,l:58}, out:"#ffffff", dot:"rgba(35,70,140,.88)", dotS:"rgba(255,255,255,.85)", ui:"#3d8fe0", node:"marble", amb:"cloud"},
     {id:"umi", snd:{type:"sine",base:349,dur:0.11,vol:0.1,slide:1},   name:"うみの せかい",   bg:"w_umi.jpg",   sky:["#0b6fa8","#1ea3c8","#7fdbd6"], dark:true,
      ink:{h0:160,h1:215,s:95,l:62}, out:"#063a5c", dot:"rgba(230,255,255,.85)", dotS:"rgba(0,40,70,.55)", ui:"#1688b8", node:"pearl", amb:"bubble"},
     {id:"mori", snd:{type:"triangle",base:330,dur:0.1,vol:0.09},  name:"もりの せかい",   bg:"w_mori.jpg",  sky:["#2f6b3a","#6aa84a","#ffd98a"], dark:true,
      ink:{h0:95,h1:40,s:90,l:56}, out:"#24400f", dot:"rgba(255,252,225,.88)", dotS:"rgba(20,40,10,.6)", ui:"#4f9a3a", node:"flower", amb:"firefly"},
     {id:"okashi", snd:{type:"square",base:523,dur:0.06,vol:0.045,bell:1},name:"おかしの せかい", bg:"w_okashi.jpg",sky:["#ffc7d9","#ffe4c4","#c9f2e4"], dark:false,
-     ink:{h0:330,h1:400,s:90,l:60}, out:"#ffffff", dot:"rgba(140,50,90,.6)", dotS:"rgba(255,255,255,.85)", ui:"#e8578f", node:"candy", amb:"sprinkle"},
+     ink:{h0:330,h1:400,s:90,l:60}, out:"#ffffff", dot:"rgba(150,40,95,.88)", dotS:"rgba(255,255,255,.85)", ui:"#e8578f", node:"candy", amb:"sprinkle"},
     {id:"yozora", snd:{type:"sine",base:523,dur:0.18,vol:0.08,bell:1},name:"よぞらの せかい", bg:"w_yozora.jpg",sky:["#0d1240","#2a1d5e","#4a2a6a"], dark:true,
      ink:{h0:52,h1:18,s:100,l:62}, out:"#1d1440", dot:"rgba(255,255,255,.78)", dotS:"rgba(0,0,30,.6)", ui:"#5a46c8", node:"star", amb:"twinkle"},
     {id:"yuki", snd:{type:"sine",base:659,dur:0.16,vol:0.07,bell:1},  name:"ゆきの せかい",   bg:"w_yuki.jpg",  sky:["#0e2a5a","#2a5a9a","#9ad0ff"], dark:true,
@@ -425,11 +425,14 @@ function buildHitofude(api){
     const jig=shakeEdgesT>0?Math.sin(t*90)*3*shakeEdgesT:0;
     g.save(); g.translate(jig,0); g.globalAlpha=app;
     // 下じき（うすい帯）で 線の道すじを 見えやすく
-    g.strokeStyle=W.dark?"rgba(0,0,10,.24)":"rgba(40,70,140,.12)"; g.lineWidth=lineW*1.7;
+    // 絵の背景の上でも 道すじが 消えないよう、ふち＋明るい帯の 2 だん
+    g.strokeStyle=W.dark?"rgba(0,0,12,.45)":"rgba(30,40,90,.22)"; g.lineWidth=lineW*2.2;
+    for(let ei=0;ei<tot;ei++) if(!used[ei]) strokeEdge(ei);
+    g.strokeStyle=W.dark?"rgba(255,255,255,.10)":"rgba(255,255,255,.62)"; g.lineWidth=lineW*1.65;
     for(let ei=0;ei<tot;ei++) if(!used[ei]) strokeEdge(ei);
     const step=Math.max(lineW*1.35,9), cur=state==="play"?endNode():-1;
     const nextE=ei=>cur>=0&&(lv.E[ei][0]===cur||lv.E[ei][1]===cur);
-    const far=cur>=0&&order.length?0.5:1;   // かきはじめたら、つづけて ひける線 だけ こく
+    const far=cur>=0&&order.length?0.62:1;   // かきはじめたら、つづけて ひける線 だけ こく
     g.globalAlpha=app*far;
     g.fillStyle=W.dotS; g.beginPath(); for(let ei=0;ei<tot;ei++) if(!used[ei]&&!(far<1&&nextE(ei))){ g.save(); g.translate(0,1.5); dotsOf(edgeCache[ei],step); g.restore(); } g.fill();
     g.fillStyle=stuckT>0?"rgba(255,140,140,.95)":W.dot; g.beginPath(); for(let ei=0;ei<tot;ei++) if(!used[ei]&&!(far<1&&nextE(ei))) dotsOf(edgeCache[ei],step); g.fill();
